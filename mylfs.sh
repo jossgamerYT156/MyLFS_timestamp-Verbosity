@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -e
 
+## timestamp format declaring - Lilly Aizawa
+dt=$(date +"%m-%d-%y_%I-%M-%S%p")
 
 # #########
 # Functions
@@ -350,18 +352,18 @@ function download_packages {
     local PACKAGE_URLS=$(cat $PACKAGE_LIST | grep "^[^#]" | cut -d"=" -f2)
     local ALREADY_DOWNLOADED=$(ls $PACKAGE_DIR)
 
-    { $VERBOSE && echo "Downloading packages... "; } || echo -n "Downloading packages... "
+    { $VERBOSE && echo "[$dt] Downloading packages... "; } || echo -n "Downloading packages... "
 
     for url in $PACKAGE_URLS
     do
         trap "cleanup_cancelled_download $url && exit" ERR SIGINT
 
-        $VERBOSE && echo -n "Downloading '$url'... "
+        $VERBOSE && echo -n "$dt Downloading '$url'... "
         if ! echo $ALREADY_DOWNLOADED | grep $(basename $url) > /dev/null
         then
             if ! curl --location --silent --output $PACKAGE_DIR/$(basename $url) $url
             then
-                echo -e "\nERROR: Failed to download URL '$url'"
+                echo -e "\nERROR: Failed to download URL '$url'\nDate Of Error: $dt"
                 exit 1
             fi
             $VERBOSE && echo "done."
@@ -441,7 +443,7 @@ function build_package {
     local NAME=$1
     local NAME_OVERRIDE=$2
 
-    { $VERBOSE && echo "Building $NAME phase $PHASE..."; } || echo -n "Building $NAME phase $PHASE... "
+    { $VERBOSE && echo "$dt Building $NAME phase $PHASE..."; } || echo -n "Building $NAME phase $PHASE... "
     local PKG_NAME=PKG_$([ -n "$NAME_OVERRIDE" ] && echo $NAME_OVERRIDE || echo $NAME | tr a-z A-Z)
 
     local LOG_FILE=$([ $PHASE -eq 5 ] && echo "$EXTENSION/logs/${NAME}.log" || echo "$LOG_DIR/${NAME}_phase${PHASE}.log")
@@ -453,7 +455,7 @@ function build_package {
     else
         if [ -z "${!PKG_NAME}" ]
         then
-            echo "ERROR: $NAME: package not found"
+            $VERBOSE && echo "ERROR: $NAME: package not found\nDate Of Error: $dt" ||  echo "ERROR: $NAME: package not found"
             return 1
         fi
         local TARCMD="tar -xf $(basename ${!PKG_NAME}) -C $NAME --strip-components=1"
@@ -487,7 +489,7 @@ function build_package {
     if [ $PIPESTATUS -ne 0 ]
     then
         set +x
-        echo -e "\nERROR: $NAME phase $PHASE failed:"
+        echo -e "\n[$dt] ERROR: $NAME phase $PHASE failed:"
         tail $LOG_FILE
         return 1
     fi
@@ -528,11 +530,11 @@ function build_phase {
 
     if [ $PHASE -ne 1 -a ! -f $LFS/root/.phase$((PHASE-1)) ]
     then
-        echo "ERROR: phases preceeding phase $PHASE have not been built"
+        echo " ERROR: phases preceeding phase $PHASE have not been built"
         return 1
     fi
 
-    echo -e "# #######\n# Phase $PHASE\n# ~~~~~~~"
+    $VERBOSE && echo -e "[$dt] # #######\n# Phase $PHASE\n# ~~~~~~~" || echo -e "# #######\n# Phase $PHASE\n# ~~~~~~~"
 
     CHROOT=false
     if [ $PHASE -gt 2 ]
@@ -578,7 +580,7 @@ function build_phase {
 
     if [ -n "$STARTPKG" -a "$STARTPHASE" == "$PHASE" -a ! $FOUNDSTARTPKG ]
     then
-        echo "ERROR: package build '$STARTPKG' not present in phase '$STARTPHASE'"
+        $VERBOSE && echo "[$dt] ERROR: package build '$STARTPKG' not present in phase '$STARTPHASE'" || echo "ERROR: package build '$STARTPKG' not present in phase '$STARTPHASE'"
         return 1
     fi
 
@@ -661,7 +663,7 @@ function install_image {
 
     if [ ! -f $LFS_IMG ]
     then
-        echo "ERROR: $LFS_IMG does not exist. Be sure to build LFS completely before attempting to install."
+        echo "[$dt] ERROR: $LFS_IMG does not exist. Be sure to build LFS completely before attempting to install."
         exit 1
     fi
 
@@ -674,7 +676,7 @@ function install_image {
         PART_PREFIX="p"
         ;;
       *)
-        echo "ERROR: Unsupported device name '$INSTALL_TGT'."
+        echo "[$dt] ERROR: Unsupported device name '$INSTALL_TGT'."
         exit 1
         ;;
     esac
@@ -686,7 +688,7 @@ function install_image {
         exit
     fi
 
-    echo "Installing LFS onto ${INSTALL_TGT}... "
+    echo "[$dt] Installing LFS onto ${INSTALL_TGT}... "
 
     $VERBOSE && set -x
 
@@ -699,7 +701,7 @@ function install_image {
 
     if ! echo "$FDISK_INSTR" | fdisk $INSTALL_TGT |& { $VERBOSE && cat || cat > /dev/null; }
     then
-        echo "ERROR: failed to format $INSTALL_TGT. Consider manually clearing $INSTALL_TGT's parition table."
+        echo "[$dt] ERROR: failed to format $INSTALL_TGT. Consider manually clearing $INSTALL_TGT's parition table."
         exit
     fi
 
@@ -721,7 +723,7 @@ function install_image {
     mount $INSTALL_P1 $INSTALL_MOUNT
     mount $LOOP_P1 $LFS
 
-    $VERBOSE && echo "Copying files... " || echo -n "Copying files... "
+    $VERBOSE && echo "[$dt] Copying files... " || echo -n "Copying files... "
     cp -r $LFS/* $INSTALL_MOUNT/
     echo "done."
 
@@ -735,7 +737,7 @@ function install_image {
 
     local GRUB_CMD="grub-install $INSTALL_TGT --target i386-pc"
 
-    $VERBOSE && echo "Installing GRUB. This may take a few minutes... " || echo -n "Installing GRUB. This may take a few minutes... "
+    $VERBOSE && echo "[$dt] Installing GRUB. This may take a few minutes... " || echo -n "Installing GRUB. This may take a few minutes... "
     chroot $INSTALL_MOUNT /usr/bin/bash -c "$GRUB_CMD" |& { $VERBOSE && cat || cat > /dev/null; }
     echo "done."
 
@@ -744,7 +746,7 @@ function install_image {
     trap - ERR
     unmount_image
 
-    echo "Installed successfully."
+    echo "[$dt] Installed successfully."
 }
 
 function clean_image {
@@ -841,7 +843,7 @@ function main {
     # unmount and detatch image
     unmount_image
 
-    echo "build successful."
+    echo "[$dt] build successful."
 }
 
 # ###############
