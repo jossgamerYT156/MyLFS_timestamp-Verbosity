@@ -18,7 +18,7 @@ Gentoo 2023-06-25 - passed
 
 EndeavourOS Cassini Nova - failed => Reason: losetup: /home/user/Documents/MyLFS/lfs.img: failed to set up loop device: Device or resource busy
 
-Arch Linux - failed => Reason: losetup: /home/user/Documents/MyLFS/lfs.img: failed to set up loop device: Device or resource busy init failed.
+Arch Linux - passed
 
 More distro will be tested whether they have passed or failed.
 
@@ -187,3 +187,9 @@ This will unmount the IMG file (if it is mounted), delete it, and delete the log
 
 ## Booting
 So far, I have managed to boot the IMG file using QEMU (see the [runqemu.sh](runqemu.sh) script) and on bare metal using a flash drive. I have not been able to boot it up on a VM yet.
+
+
+## Additions
+
+URL Checking for broken links [urlcheck](urlcheck.sh)
+Arch Linux Edge Cases on Losetup

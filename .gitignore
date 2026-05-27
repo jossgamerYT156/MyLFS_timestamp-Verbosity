@@ -5,3 +5,5 @@ logs/
 mnt/
 example_extension/packages/
 example_extension/logs/
+*.log
+failedUrls.*
