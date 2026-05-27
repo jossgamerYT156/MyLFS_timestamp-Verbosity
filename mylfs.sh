@@ -217,7 +217,41 @@ function init_image {
 
     # reattach loop device to re-read partition table
     losetup -d $LOOP
-    losetup -P $LOOP $LFS_IMG
+
+    if $ARCHLINUX; then
+        # Arch Linux: the kernel is slower to release the loop device after detach.
+        # Retry until /dev/loopN is actually free before reattaching, or we'll hit
+        # "device or resource busy" on losetup -P.
+        local LOOP_WAIT=0
+        while losetup "$LOOP" &> /dev/null; do
+            if [ $LOOP_WAIT -ge 10 ]; then
+                echo "ERROR: loop device $LOOP did not release after 10 seconds." && exit 1
+            fi
+            sleep 1
+            ((LOOP_WAIT++))
+        done
+
+        # Arch also doesn't always expose loopNp1 after losetup -P without a nudge.
+        # Use partprobe if available, fall back to kpartx.
+        losetup -P $LOOP $LFS_IMG
+        if command -v partprobe &> /dev/null; then
+            partprobe $LOOP 2>/dev/null || true
+        elif command -v kpartx &> /dev/null; then
+            kpartx -u $LOOP 2>/dev/null || true
+        fi
+
+        # Wait for loopNp1 to actually appear in /dev
+        local PART_WAIT=0
+        while [ ! -b "${LOOP}p1" ]; do
+            if [ $PART_WAIT -ge 10 ]; then
+                echo "ERROR: ${LOOP}p1 did not appear after 10 seconds." && exit 1
+            fi
+            sleep 1
+            ((PART_WAIT++))
+        done
+    else
+        losetup -P $LOOP $LFS_IMG
+    fi
 
     # exporting for grub.cfg
     export LFSPARTUUID="$(lsblk -o PARTUUID $LOOP_P1 | tail -1)"
@@ -870,6 +904,14 @@ UNMOUNT=false
 CLEAN=false
 CHROOT=false
 
+## Lilly Aizawa: Var to track if we are gonna be building in Arch Linux so we can branch to the correct loopback logic.
+## Auto-detected from /etc/os-release; can also be forced with --archlinux.
+ARCHLINUX=false
+if [ -f /etc/os-release ]; then
+    source /etc/os-release
+    [ "$ID" = "arch" ] && ARCHLINUX=true
+fi
+
 while [ $# -gt 0 ]; do
   case $1 in
     -v|--version)
@@ -949,6 +991,15 @@ while [ $# -gt 0 ]; do
       usage
       exit
       ;;
+    --archlinux)
+    ARCHLINUX=true
+    ;;
+    -img | --init-img)
+        init_image
+        ;;
+    -U|--url-check)
+        bash "./urlcheck.sh"
+        ;;
     *)
       echo "Unknown option $1"
       usage
